@@ -1,0 +1,7 @@
+{
+  "appId": "cl.bikefit.app",
+  "appName": "Bike Fit",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}

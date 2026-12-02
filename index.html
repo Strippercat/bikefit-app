@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1420" />
+  <meta name="description" content="Análisis de bike fit con captura de movimiento: rodilla, cadera, torso, codo, hombro y tobillo." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>Bike Fit</title>
+</head>
+<body>
+  <header class="barra">
+    <div class="marca"><span class="logo" aria-hidden="true">🚴</span> Bike Fit <small id="version"></small></div>
+    <button id="btn-ajustes" class="icono" aria-label="Ajustes" title="Ajustes">⚙</button>
+  </header>
+
+  <main>
+    <section class="panel config" id="panel-config">
+      <label>Disciplina
+        <select id="sel-disciplina"></select>
+      </label>
+      <label>Lado filmado
+        <select id="sel-lado">
+          <option value="right">Derecho</option>
+          <option value="left">Izquierdo</option>
+        </select>
+      </label>
+      <p class="ayuda">Elige el lado del cuerpo que queda <b>más cerca de la cámara</b>.</p>
+    </section>
+
+    <details class="panel ciclista" id="panel-ciclista" open>
+      <summary>Datos del ciclista <span class="ayuda">(para calcular la altura del sillín)</span></summary>
+      <div class="grid-ciclista">
+        <label>Estatura (cm) *<input type="number" id="in-altura" min="120" max="220" step="0.5" inputmode="decimal" placeholder="ej. 175" /></label>
+        <label>Entrepierna (cm)<input type="number" id="in-entrepierna" min="55" max="110" step="0.5" inputmode="decimal" placeholder="opcional" /></label>
+        <label>Sillín actual (mm)<input type="number" id="in-sillin" min="450" max="1050" step="1" inputmode="numeric" placeholder="opcional" /></label>
+        <label>Largo de biela (mm)<select id="sel-biela"><option>160</option><option>165</option><option>170</option><option selected>172.5</option><option>175</option></select></label>
+      </div>
+      <p class="ayuda"><b>Entrepierna:</b> descalzo, de espaldas a una pared, presiona un libro entre las piernas como si fuera un sillín y mide del borde superior del libro al suelo.
+      <b>Sillín actual:</b> del centro del eje pedalier a la parte superior del sillín, siguiendo el tubo.</p>
+    </details>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-modo="video" class="activo">🎞 Video</button>
+      <button role="tab" data-modo="camara">📷 En vivo</button>
+      <button role="tab" data-modo="csv">📄 Abrir CSV</button>
+    </nav>
+
+    <section class="panel" id="modo-video">
+      <label class="archivo">
+        <input type="file" id="in-video" accept="video/*" />
+        <span>Elegir o grabar video</span>
+      </label>
+      <div class="fila">
+        <button id="btn-analizar" class="primario" disabled>▶ Analizar video</button>
+        <button id="btn-cancelar" class="secundario" hidden>■ Detener</button>
+      </div>
+    </section>
+
+    <section class="panel" id="modo-camara" hidden>
+      <div class="fila">
+        <button id="btn-cam" class="primario">▶ Iniciar cámara</button>
+        <button id="btn-cam-stop" class="secundario" hidden>■ Detener y analizar</button>
+        <button id="btn-cam-girar" class="secundario" hidden title="Cambiar cámara">🔄</button>
+      </div>
+      <label class="check"><input type="checkbox" id="chk-grabar" checked /> Grabar el video con los ángulos</label>
+    </section>
+
+    <section class="panel" id="modo-csv" hidden>
+      <label class="archivo">
+        <input type="file" id="in-csv" accept=".csv,text/csv" />
+        <span>Abrir CSV de una sesión anterior</span>
+      </label>
+      <p class="ayuda">Acepta los CSV de esta app y de la versión de Python.</p>
+    </section>
+
+    <div id="estado" class="estado" role="status" aria-live="polite"></div>
+    <progress id="progreso" max="1" value="0" hidden></progress>
+
+    <section class="escenario" id="escenario" hidden>
+      <canvas id="lienzo"></canvas>
+      <div class="revisar" id="revisar" hidden>
+        <button id="btn-play" class="icono" aria-label="Reproducir">▶</button>
+        <input type="range" id="rango-t" min="0" max="1" step="0.001" value="0" aria-label="Posición" />
+        <span id="t-actual">0.0 s</span>
+      </div>
+    </section>
+
+    <section id="resultados" hidden>
+      <div id="avisos"></div>
+      <h2>Evaluación <span id="res-disciplina" class="chip"></span></h2>
+      <div id="tarjetas" class="tarjetas"></div>
+
+      <h2>Rodilla y ciclos de pedaleo</h2>
+      <div class="panel grafico"><canvas id="graf-rodilla"></canvas></div>
+      <h2>Todos los ángulos</h2>
+      <div class="panel grafico"><canvas id="graf-todos"></canvas></div>
+
+      <h2>Resumen</h2>
+      <div class="panel tabla-scroll"><table id="tabla-resumen"></table></div>
+      <h2>Consistencia entre pedaladas</h2>
+      <div class="panel tabla-scroll"><table id="tabla-consistencia"></table></div>
+      <details class="panel"><summary>Detalle por pedalada</summary><div class="tabla-scroll"><table id="tabla-ciclos"></table></div></details>
+
+      <h2>Exportar</h2>
+      <div class="fila exportar">
+        <button data-exp="html" class="primario">Reporte (HTML)</button>
+        <button data-exp="csv">Datos (CSV)</button>
+        <button data-exp="json">Resumen (JSON)</button>
+        <button data-exp="video" id="btn-exp-video" hidden>Video con ángulos</button>
+      </div>
+      <p class="ayuda nota-legal">Rangos de referencia basados en literatura de biomecánica del ciclismo (ver “Fuentes” en cada ángulo). Son orientativos: no reemplazan la evaluación de un bike fitter considerando flexibilidad, lesiones y objetivos.</p>
+    </section>
+  </main>
+
+  <dialog id="dlg-ajustes">
+    <form method="dialog">
+      <h3>Ajustes</h3>
+      <label>Precisión del modelo
+        <select id="sel-modelo">
+          <option value="lite">Rápido (lite) — recomendado en celulares</option>
+          <option value="full">Equilibrado (full)</option>
+          <option value="heavy">Preciso (heavy) — más lento</option>
+        </select>
+      </label>
+      <label>Cuadros por segundo a analizar (video)
+        <select id="sel-fps"><option>15</option><option>20</option><option selected>30</option><option>60</option></select>
+      </label>
+      <label>Visibilidad mínima de los puntos
+        <input type="number" id="in-vis" min="0" max="1" step="0.05" value="0.5" />
+      </label>
+      <label class="check"><input type="checkbox" id="chk-suavizado" checked /> Suavizado One-Euro</label>
+      <menu><button value="ok" class="primario">Listo</button></menu>
+    </form>
+  </dialog>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
