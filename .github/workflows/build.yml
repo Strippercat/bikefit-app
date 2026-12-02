@@ -1,0 +1,114 @@
+# Compila automáticamente en cada push a main (o a mano desde la pestaña Actions):
+#   1) la app web (PC / navegador) → se publica en GitHub Pages
+#   2) el APK de Android → se adjunta como "Release" (descargable desde el celular)
+name: Compilar Bike Fit
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # para crear la Release con el APK
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Pruebas del análisis
+        run: npm test
+      - name: Compilar (con modelos incluidos para uso sin internet)
+        run: npm run build
+        env: { DESCARGAR_MODELOS: "1", MODELOS: "lite,full" }
+      - uses: actions/upload-artifact@v4
+        with: { name: web-dist, path: dist }
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    continue-on-error: true   # si Pages no está activado, el APK se genera igual
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: web-dist, path: dist }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    env:
+      KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: web-dist, path: dist }
+
+      - name: Crear proyecto Android (Capacitor)
+        run: |
+          npx cap add android
+          # Permiso de cámara para el modo "En vivo"
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' android/app/src/main/AndroidManifest.xml
+          grep -n "CAMERA" android/app/src/main/AndroidManifest.xml
+          # Versión visible = número de compilación
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"3.0.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Íconos y pantalla de inicio
+        continue-on-error: true
+        run: npx --yes @capacitor/assets@latest generate --android --assetPath resources --iconBackgroundColor '#0f1420' --splashBackgroundColor '#0f1420'
+
+      - run: npx cap sync android
+
+      - name: Firma (opcional, para poder actualizar sin desinstalar)
+        if: env.KS != ''
+        run: |
+          echo "$KS" | base64 -d > android/app/bikefit.jks
+          cat >> android/app/build.gradle <<'EOF'
+          android {
+            signingConfigs { fija { storeFile file("bikefit.jks"); storePassword System.getenv("KS_PASS"); keyAlias System.getenv("KS_ALIAS"); keyPassword System.getenv("KS_PASS") } }
+            buildTypes { debug { signingConfig signingConfigs.fija } }
+          }
+          EOF
+
+      - name: Compilar APK
+        working-directory: android
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../BikeFit.apk
+
+      - uses: actions/upload-artifact@v4
+        with: { name: BikeFit-apk, path: BikeFit.apk }
+
+      - name: Publicar Release con el APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.${{ github.run_number }}
+          name: Bike Fit 3.0.${{ github.run_number }}
+          body: |
+            Descarga **BikeFit.apk** desde el celular e instálalo (permite "instalar apps desconocidas" si lo pide).
+            Versión para PC: abre la página de GitHub Pages del repositorio.
+          files: BikeFit.apk
+          make_latest: true
