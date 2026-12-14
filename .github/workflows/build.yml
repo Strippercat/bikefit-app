@@ -37,6 +37,7 @@ jobs:
     needs: web
     runs-on: ubuntu-latest
     continue-on-error: true   # si Pages no está activado, el APK se genera igual
+    concurrency: { group: pages, cancel-in-progress: false }  # una publicación a la vez
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:
       - uses: actions/download-artifact@v5
@@ -64,14 +65,18 @@ jobs:
       - uses: actions/download-artifact@v5
         with: { name: web-dist, path: dist }
 
+      - name: Leer versión de la app (src/config.js)
+        id: ver
+        run: echo "v=$(node -p "require('fs').readFileSync('src/config.js','utf8').match(/VERSION = \"([^\"]+)\"/)[1]")" >> "$GITHUB_OUTPUT"
+
       - name: Crear proyecto Android (Capacitor)
         run: |
           npx cap add android
           # Permiso de cámara para el modo "En vivo"
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' android/app/src/main/AndroidManifest.xml
           grep -n "CAMERA" android/app/src/main/AndroidManifest.xml
-          # Versión visible = número de compilación
-          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"3.0.${{ github.run_number }}\"/" android/app/build.gradle
+          # Versión visible = versión de la app; versionCode = número de compilación
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"${{ steps.ver.outputs.v }}\"/" android/app/build.gradle
 
       - name: Íconos y pantalla de inicio
         continue-on-error: true
@@ -106,8 +111,8 @@ jobs:
       - name: Publicar Release con el APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.${{ github.run_number }}
-          name: Bike Fit 3.0.${{ github.run_number }}
+          tag_name: v${{ steps.ver.outputs.v }}-b${{ github.run_number }}
+          name: Bike Fit ${{ steps.ver.outputs.v }} (compilación ${{ github.run_number }})
           body: |
             Descarga **BikeFit.apk** desde el celular e instálalo (permite "instalar apps desconocidas" si lo pide).
             Versión para PC: abre la página de GitHub Pages del repositorio.
