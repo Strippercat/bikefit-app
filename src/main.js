@@ -14,9 +14,9 @@ const $ = (s) => document.querySelector(s);
 
 // ------------------------------------------------------------ ajustes
 
-const PREF_KEY = "bikefit.prefs.v3";
+const PREF_KEY = "bikefit.prefs.v3.1";
 const prefs = Object.assign(
-  { disciplina: "ruta_recreativa", lado: "right", modelo: matchMedia("(pointer:coarse)").matches ? "lite" : "full",
+  { disciplina: "ruta_recreativa", lado: "auto", modelo: matchMedia("(pointer:coarse)").matches ? "lite" : "full",
     fps: 30, vis: 0.5, suavizado: true, altura_cm: "", entrepierna_cm: "", sillin_actual_mm: "", biela_mm: "172.5", offset_cadera_mm: "" },
   JSON.parse(localStorage.getItem(PREF_KEY) || "{}"),
 );
