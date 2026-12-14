@@ -19,6 +19,14 @@ export function angulo(a, b, c) {
   return (Math.acos(cos) * 180) / Math.PI;
 }
 
+/** Ángulo entre dos líneas (a1→a2 y b1→b2), en grados (0-180). */
+export function anguloEntreLineas(a1, a2, b1, b2) {
+  const ux = a2.x - a1.x, uy = a2.y - a1.y, vx = b2.x - b1.x, vy = b2.y - b1.y;
+  const d = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  if (!d) return null;
+  return (Math.acos(Math.min(1, Math.max(-1, (ux * vx + uy * vy) / d))) * 180) / Math.PI;
+}
+
 /** Inclinación de la línea cadera-hombro respecto a la horizontal (0-90°),
  *  sin importar hacia qué lado mira el ciclista. */
 export function torsoHorizontal(hombro, cadera) {
@@ -57,16 +65,36 @@ export class OneEuro {
 
 /** Convierte landmarks de MediaPipe en ángulos para el lado elegido. */
 export class CalculadorAngulos {
-  constructor(lado = "right", { visMin = 0.5, suavizado = true } = {}) {
-    this.idx = IDX[lado];
+  /** lado: "right", "left" o "auto". En "auto" se usa la pierna que la cámara
+   *  ve mejor (mayor visibilidad acumulada de cadera, rodilla y tobillo): el
+   *  lado lejano queda tapado por la bici y MediaPipe le da baja visibilidad. */
+  constructor(lado = "auto", { visMin = 0.5, suavizado = true } = {}) {
+    this.auto = lado === "auto";
+    this.lado = this.auto ? "right" : lado;
+    this.visAcum = { left: 0, right: 0 };
     this.visMin = visMin;
     this.suavizado = suavizado;
     this.filtros = {};
-    for (const k of Object.keys(this.idx)) this.filtros[k] = [new OneEuro(), new OneEuro()];
+    for (const s of ["left", "right"]) {
+      this.filtros[s] = {};
+      for (const k of Object.keys(IDX[s])) this.filtros[s][k] = [new OneEuro(), new OneEuro()];
+    }
   }
 
+  get idx() { return IDX[this.lado]; }
+
   reset() {
-    for (const [fx, fy] of Object.values(this.filtros)) { fx.reset(); fy.reset(); }
+    for (const s of Object.values(this.filtros)) for (const [fx, fy] of Object.values(s)) { fx.reset(); fy.reset(); }
+  }
+
+  actualizarLado(lms) {
+    if (!this.auto) return;
+    for (const s of ["left", "right"]) {
+      const i = IDX[s];
+      this.visAcum[s] += (lms[i.hip].visibility ?? 1) + (lms[i.knee].visibility ?? 1) + (lms[i.ankle].visibility ?? 1);
+    }
+    const nuevo = this.visAcum.left > this.visAcum.right ? "left" : "right";
+    if (nuevo !== this.lado) { this.lado = nuevo; this.reset(); }
   }
 
   /** lms: 33 landmarks normalizados; w,h: tamaño en píxeles; t: segundos. */
@@ -75,13 +103,15 @@ export class CalculadorAngulos {
       this.reset();
       return null;
     }
+    this.actualizarLado(lms);
     const p = {};
+    const filtros = this.filtros[this.lado];
     for (const [k, i] of Object.entries(this.idx)) {
       const l = lms[i];
       let x = l.x * w, y = l.y * h;
       if (this.suavizado) {
-        x = this.filtros[k][0].filtrar(x, t);
-        y = this.filtros[k][1].filtrar(y, t);
+        x = filtros[k][0].filtrar(x, t);
+        y = filtros[k][1].filtrar(y, t);
       }
       p[k] = { x, y, v: l.visibility ?? 1 };
     }
@@ -91,7 +121,9 @@ export class CalculadorAngulos {
       cadera: [() => angulo(H, CA, R), [H, CA, R]],
       codo: [() => angulo(H, C, M), [H, C, M]],
       hombro: [() => angulo(CA, H, C), [CA, H, C]],
-      tobillo: [() => angulo(R, T, P), [R, T, P]],
+      // Definición Retul (Scoz et al. 2021): entre la línea rodilla-tobillo y la
+      // línea talón-pie. Pie horizontal con pierna vertical = 90°.
+      tobillo: [() => anguloEntreLineas(T, R, p.heel, P), [R, T, p.heel, P]],
       torso: [() => torsoHorizontal(H, CA), [H, CA]],
     };
     const angulos = {};
@@ -100,6 +132,6 @@ export class CalculadorAngulos {
     }
     const vis = Math.min(...Object.values(p).map((q) => q.v));
     const todos = lms.map((l) => ({ x: l.x * w, y: l.y * h, v: l.visibility ?? 1 }));
-    return { angulos, puntos: p, todos, vis };
+    return { angulos, puntos: p, todos, vis, lado: this.lado };
   }
 }
