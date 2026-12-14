@@ -12,6 +12,8 @@
 //    (superficie del pedal → sillín). Son puntos de partida estáticos; la
 //    medición dinámica de la rodilla tiene prioridad.
 
+import { TOLERANCIA_VERDE } from "./config.js";
+
 const MUSLO = 0.245, PIERNA = 0.246;
 const rad = (g) => (g * Math.PI) / 180;
 
@@ -32,8 +34,9 @@ export function estimarSillin(ciclista, rodilla, rango) {
   const actual = distCaderaTobillo(H, rodilla);
   const meta = distCaderaTobillo(H, objetivo);
   const deltaMm = Math.round(meta - actual); // + subir, - bajar
-  // Si ya está dentro del rango, no se sugiere mover
-  const dentro = rodilla >= rango[0] && rodilla <= rango[1];
+  // Misma tolerancia de medición que el semáforo: si la rodilla sale en
+  // verde, no se sugiere mover el sillín.
+  const dentro = rodilla >= rango[0] - TOLERANCIA_VERDE && rodilla <= rango[1] + TOLERANCIA_VERDE;
 
   const r = {
     altura_cm: Number(ciclista.altura_cm),
