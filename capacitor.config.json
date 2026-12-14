@@ -1,5 +1,5 @@
 {
-  "appId": "cl.bikefit.app",
+  "appId": "app.bikefit.capture",
   "appName": "Bike Fit",
   "webDir": "dist",
   "android": { "allowMixedContent": false },
