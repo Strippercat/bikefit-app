@@ -153,7 +153,7 @@ export function estimarMedidas(registros, ciclista = {}) {
   // 4) Elegir escala y cruzar
   let escala = escalaBiela ?? escalaAltura;
   let fuenteEscala = escalaBiela ? "biela" : escalaAltura ? "estatura" : null;
-  if (!escala) return { avisos: ["Ingresa la estatura del ciclista o el largo de biela para medir en mm."] };
+  if (!escala) return { avisos: [...avisos.length ? avisos : ["No se pudo encontrar el círculo del pedal (pie poco visible)."], "Ingresa la estatura del ciclista para medir en mm de todos modos."] };
   let discrepancia = null;
   if (escalaBiela && escalaAltura) {
     discrepancia = escalaBiela / escalaAltura - 1;
