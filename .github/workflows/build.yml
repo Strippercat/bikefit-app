@@ -45,8 +45,20 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
-      - id: deploy
+      # GitHub a veces tarda unos segundos en registrar el paquete recién
+      # subido y deploy-pages no lo encuentra ("No artifacts named
+      # github-pages"). Se espera un poco y, si falla, se reintenta una vez.
+      - run: sleep 15
+      - id: deploy1
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+      - if: steps.deploy1.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - id: deploy
+        run: echo "page_url=${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}" >> "$GITHUB_OUTPUT"
 
   android:
     needs: web
