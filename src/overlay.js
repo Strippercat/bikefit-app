@@ -90,7 +90,9 @@ export function dibujarOverlay(ctx, res, rangos, { lado = "right", titulo = "", 
     ["torso", torsoPt], ["hombro", p.shoulder], ["codo", p.elbow],
     ["cadera", p.hip], ["rodilla", p.knee], ["tobillo", p.ankle],
   ];
-  const aIzq = lado === "right";
+  // Tarjetas detrás de la espalda: si las manos están a la derecha de la
+  // cadera, el ciclista mira a la derecha y las tarjetas van a la izquierda.
+  const aIzq = p.wrist && p.hip ? p.wrist.x > p.hip.x : lado === "right";
   const orden = tarjetas.map((t, i) => i).sort((a, b) => tarjetas[a][1].y - tarjetas[b][1].y);
   const ys = {};
   let prev = null;
