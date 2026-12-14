@@ -1,9 +1,20 @@
-# Bike Fit 3.0 — PC y Android
+# Bike Fit 3.1 — PC y Android
 
 App de captura de movimiento para bike fit. Un solo código (HTML/JavaScript)
 que funciona en **PC** (Chrome/Edge, instalable como app) y en **Android**
 (APK). Todo el análisis corre en el propio dispositivo: el video no se sube a
 ningún servidor.
+
+## Novedades 3.1
+
+- **Lado filmado automático:** la app usa la pierna que la cámara ve mejor
+  (la del lado lejano queda tapada por la bici). Si el ciclista avanza hacia
+  la **derecha** de la imagen, la cámara ve su lado **derecho**.
+- **Tobillo como Retul:** ángulo entre la línea rodilla-tobillo y la línea
+  talón-pie (antes rodilla-tobillo-punta, que daba otra geometría).
+- **Tarjetas siempre detrás de la espalda**, sin tapar al ciclista.
+- Mensaje claro cuando no se encuentra el círculo del pedal.
+- Probada con un video real: rodilla 31° de flexión, tobillo 100° (rangos Retul).
 
 ## Qué hace
 
@@ -68,7 +79,7 @@ Para desarrollar localmente (con Node.js 22+): `npm install` y `npm run dev`.
 - Que se vea todo el cuerpo **y el pie completo** (el círculo del pedal sale del pie).
 - Ropa ajustada que contraste con el fondo y buena luz. Sin textos encima.
 - 15-30 s pedaleando de forma continua, a ritmo moderado.
-- En "Lado filmado", elige el lado del cuerpo **más cerca de la cámara**.
+- "Lado filmado": déjalo en **Automático**.
 
 ## 5. Rangos y fuentes
 
@@ -83,7 +94,7 @@ fuera de eso, rojo.
 | Torso vs. horizontal | 45–55° | 30–45° | 50–65° | 15–25° | referencia |
 | Codo (interior) | 150–160° (20–30° flex.) | 150–160° | 150–160° | — | referencia |
 | Hombro (cadera-hombro-codo) | 80–95° | 80–95° | 60–70° | — | orientativo en ruta |
-| Tobillo (punto bajo) | 90–100° | 90–100° | 90–100° | 90–100° | referencia |
+| Tobillo (punto bajo, rodilla-tobillo vs. talón-pie) | 90–100° | 90–100° | 90–100° | 90–100° | referencia |
 
 - **Rodilla:** en dinámico se recomiendan 30–40° de flexión (Ferrer-Roca et
   al., 2012, *J Strength Cond Res* 26:3025). El estático clásico de 25–35°
