@@ -1,7 +1,7 @@
 // Configuración compartida: disciplinas, rangos y lógica de semáforo.
 // Fundamento de los rangos: ver LEEME.md, sección "Fundamento científico".
 
-export const VERSION = "3.0.0";
+export const VERSION = "3.1.0";
 
 export const DISCIPLINAS = {
   ruta_recreativa: "Ruta recreativa",
@@ -39,7 +39,8 @@ export const CLAVES = Object.keys(ANGULOS);
 // Hombro (cadera-hombro-codo): 60-70° Retul (MTB). En ruta no hay valor
 //   científico (Holliday & Swart 2021: "none to date"); 80-95° es práctica
 //   de fitters (BikeFitAdviser) -> orientativo.
-// Tobillo (rodilla-tobillo-punta del pie) en el punto bajo: 90-100° Retul.
+// Tobillo en el punto bajo: 90-100° Retul (AAB). Ángulo entre la línea
+//   rodilla-tobillo y la línea talón-pie, como lo define Retul.
 export const RANGOS = {
   ruta_recreativa: { rodilla: [140, 148], cadera: [62, 72], codo: [150, 160], hombro: [80, 95], tobillo: [90, 100], torso: [45, 55] },
   ruta_competitiva: { rodilla: [142, 150], cadera: [55, 65], codo: [150, 160], hombro: [80, 95], tobillo: [90, 100], torso: [30, 45] },
@@ -67,7 +68,7 @@ export const MOMENTO = {
   cadera: "punto más cerrado (pedal arriba)",
   codo: "mediana durante el pedaleo",
   hombro: "mediana durante el pedaleo",
-  tobillo: "punto bajo del pedaleo",
+  tobillo: "punto bajo del pedaleo (línea rodilla-tobillo vs. talón-pie)",
   torso: "mediana durante el pedaleo",
 };
 
