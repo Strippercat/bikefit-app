@@ -18,9 +18,16 @@
 
   <main>
     <section class="panel config" id="panel-config">
+      <label>Vista de la cámara
+        <select id="sel-vista">
+          <option value="perfil">De perfil (de lado)</option>
+          <option value="frontal">De frente o desde atrás</option>
+        </select>
+      </label>
       <label>Disciplina
         <select id="sel-disciplina"></select>
       </label>
+      <div id="opc-perfil">
       <label>Lado filmado
         <select id="sel-lado">
           <option value="auto">Automático (recomendado)</option>
@@ -29,6 +36,8 @@
         </select>
       </label>
       <p class="ayuda">Automático detecta la pierna que ve la cámara. Si lo eliges a mano: si el ciclista avanza hacia la <b>derecha</b> de la imagen, la cámara ve su lado <b>derecho</b>.</p>
+      </div>
+      <p class="ayuda" id="ayuda-frontal" hidden><b>Vista frontal:</b> cámara centrada con la bici, a la altura de la cadera, a 2-3 m, de frente o desde atrás (se detecta solo). Mide cómo se mueven las rodillas y la cadera hacia los lados, si la pelvis se mece y si los hombros van parejos. Con la estatura del ciclista da las medidas en mm.</p>
     </section>
 
     <details class="panel ciclista" id="panel-ciclista" open>
@@ -94,6 +103,13 @@
       <h2>Evaluación <span id="res-disciplina" class="chip"></span></h2>
       <div id="tarjetas" class="tarjetas"></div>
 
+      <div id="bloque-frontal" hidden>
+        <h2>Movimiento lateral de las rodillas</h2>
+        <div class="panel grafico"><canvas id="graf-frontal"></canvas></div>
+        <h2>Detalle por pierna</h2>
+        <div class="panel tabla-scroll"><table id="tabla-frontal"></table></div>
+      </div>
+      <div id="bloque-perfil">
       <h2>Rodilla y ciclos de pedaleo</h2>
       <div class="panel grafico"><canvas id="graf-rodilla"></canvas></div>
       <h2>Todos los ángulos</h2>
@@ -104,6 +120,7 @@
       <h2>Consistencia entre pedaladas</h2>
       <div class="panel tabla-scroll"><table id="tabla-consistencia"></table></div>
       <details class="panel"><summary>Detalle por pedalada</summary><div class="tabla-scroll"><table id="tabla-ciclos"></table></div></details>
+      </div>
 
       <h2>Exportar</h2>
       <div class="fila exportar">

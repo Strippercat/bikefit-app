@@ -1,9 +1,27 @@
-# Bike Fit 3.1 — PC y Android
+# Bike Fit 3.2 — PC y Android
 
 App de captura de movimiento para bike fit. Un solo código (HTML/JavaScript)
 que funciona en **PC** (Chrome/Edge, instalable como app) y en **Android**
 (APK). Todo el análisis corre en el propio dispositivo: el video no se sube a
 ningún servidor.
+
+## Novedades 3.2: vista frontal
+
+Nueva opción **Vista de la cámara → De frente o desde atrás**. Mide lo que
+de perfil no se ve, para cada pierna:
+
+- **Recorrido lateral de la rodilla** (cuánto se mueve de lado a lado en cada
+  pedalada) y la **inclinación de su recorrido** (si se abre o se cierra al subir).
+- **Recorrido lateral de la cadera**, **balanceo de la pelvis** e
+  **inclinación de hombros**.
+- **Rodilla sobre el pie** en la fase de fuerza (informativo, para calas/cuñas).
+- **Simetría**: avisa si una rodilla se mueve mucho más que la otra o si una
+  cadera va más baja.
+- Detecta sola si se filmó de frente o desde atrás. Las piernas se asignan
+  por su posición en la imagen, así que no importa si MediaPipe confunde
+  izquierda y derecha.
+- Sobre el video dibuja el camino de cada rodilla y una línea vertical de
+  referencia: lo ideal es que la rodilla suba y baje recta.
 
 ## Novedades 3.1
 
@@ -81,6 +99,14 @@ Para desarrollar localmente (con Node.js 22+): `npm install` y `npm run dev`.
 - 15-30 s pedaleando de forma continua, a ritmo moderado.
 - "Lado filmado": déjalo en **Automático**.
 
+**Vista frontal:**
+- Cámara **centrada con la bici**, a la altura de la cadera, a 2-3 m. De
+  frente se ven mejor las rodillas; desde atrás, las caderas.
+- Que se vean caderas, rodillas y tobillos de las dos piernas (que el
+  manubrio o los brazos no tapen las rodillas).
+- Ingresa la **estatura**: la escala en mm sale del largo de la pierna. Sin
+  estatura se supone 175 cm y las medidas son aproximadas.
+
 ## 5. Rangos y fuentes
 
 Ángulos interiores medidos en movimiento. La zona verde tiene ±2,5° de
@@ -124,7 +150,23 @@ del centro del eje pedalier a la parte superior del sillín, para bielas de
 170 mm. La app compensa 1:1 si tu biela es distinta. Si el cálculo pide mover
 más de 40 mm, la app no da la cifra y pide revisar la toma.
 
-Para cambiar rangos: `src/config.js` (un solo lugar).
+**Vista frontal** (rangos de la base de datos de Retul publicados por
+Scoz et al. 2021, BMJ Open Sport Exerc Med 7:e001096 y Sensors 21:4473):
+
+| Medida | Referencia | Solidez |
+|---|---|---|
+| Recorrido lateral de la rodilla | 5-36 mm | referencia (Retul) |
+| Inclinación del recorrido de la rodilla | -2° a 4° (+ = se aleja del cuadro al subir) | referencia (Retul) |
+| Recorrido lateral de la cadera | 5-20 mm | referencia (Retul) |
+| Balanceo de la pelvis | ≤ 10° (sanos 7 ± 2,5°, BMC Musculoskelet Disord 2021) | orientativo |
+| Inclinación de hombros | ≤ 3° | orientativo (práctica de fitters) |
+
+Con video 2D los mm son aproximados: la escala sale del largo de la pierna
+(0,246 × estatura, Winter 2009), que de frente se ve casi entera cuando está
+vertical. Para la rodilla y la cadera solo se marca "fuera de rango" por
+exceso: moverse menos que 5 mm no es un problema.
+
+Para cambiar rangos: `src/config.js` (perfil) y `src/frontal.js` (frontal).
 
 ## 6. Estructura
 
@@ -135,9 +177,12 @@ src/medidas.js     círculo del pedal (RANSAC + loop), escala, medidas en mm
 src/sillin.js      ajuste de sillín por estatura / LeMond
 src/pose.js        MediaPipe Pose Landmarker (GPU con respaldo CPU)
 src/geometria.js   ángulos + filtro One-Euro
-src/overlay.js     dibujo sobre el video
+src/overlay.js     dibujo sobre el video (perfil)
+src/frontal.js     vista frontal: puntos, pedaladas, medidas, rangos, CSV
+src/overlay_frontal.js  dibujo sobre el video (frontal)
 src/main.js        interfaz
-scripts/test-analisis.mjs   pruebas (npm test, corren en GitHub antes de compilar)
+scripts/test-analisis.mjs   pruebas del perfil (npm test, corren en GitHub antes de compilar)
+scripts/test-frontal.mjs    pruebas de la vista frontal con datos sintéticos
 .github/workflows/build.yml compila web + APK
 ```
 

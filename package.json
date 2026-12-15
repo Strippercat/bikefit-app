@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "node scripts/preparar-assets.mjs && vite build",
     "preview": "vite preview",
-    "test": "node scripts/test-analisis.mjs",
+    "test": "node scripts/test-analisis.mjs && node scripts/test-frontal.mjs",
     "apk:sync": "npm run build && npx cap sync android"
   },
   "dependencies": {
