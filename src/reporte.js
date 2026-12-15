@@ -57,3 +57,44 @@ ${img("rodilla", "Rodilla y pedaladas detectadas")}${img("todos", "Todos los án
 <p class="n" style="margin-top:24px">Ángulos medidos en movimiento con video 2D (MediaPipe Pose). Zona verde con tolerancia de medición ±${TOLERANCIA_VERDE}°. Rangos basados en literatura de biomecánica del ciclismo; son orientativos y no reemplazan la evaluación de un profesional. Generado con Bike Fit ${esc(res.version_programa)}.</p>
 </body></html>`;
 }
+
+/** Reporte de la vista frontal. */
+export function generarReporteFrontalHTML(res, imagenes = {}) {
+  const fecha = new Date(res.generado).toLocaleString("es");
+  const u = (e) => (e.unidad === "°" ? "°" : " mm");
+  const filas = Object.values(res.evaluacion).map((e) => {
+    if (e.porPierna) {
+      return ["derecha", "izquierda"].map((l, i) => {
+        const v = e.valores[l];
+        return `<tr>${i === 0 ? `<td rowspan="2"><b>${esc(e.nombre)}</b><div class="n">${esc(e.momento)}</div></td>` : ""}
+          <td>${l === "derecha" ? "Derecha" : "Izquierda"}</td><td>${v.valor ?? "--"}${v.valor != null ? u(e) : ""}</td>
+          ${i === 0 ? `<td rowspan="2">${esc(e.referencia)}</td>` : ""}
+          <td style="color:${COL[v.estado] ?? "#666"};font-weight:700">${ETQ[v.estado] ?? "Sin datos"}</td>
+          <td>${esc(v.nota ?? "")}${i === 0 ? `<div class="n">${SOL[e.solidez] ?? ""} · ${esc(e.fuente)}</div>` : ""}</td></tr>`;
+      }).join("");
+    }
+    return `<tr><td><b>${esc(e.nombre)}</b><div class="n">${esc(e.momento)}</div></td><td>-</td><td>${e.valor ?? "--"}${e.valor != null ? u(e) : ""}</td>
+      <td>${esc(e.referencia)}</td><td style="color:${COL[e.estado] ?? "#666"};font-weight:700">${ETQ[e.estado] ?? "Sin datos"}</td>
+      <td>${esc(e.nota ?? "")}<div class="n">${SOL[e.solidez] ?? ""} · ${esc(e.fuente)}</div></td></tr>`;
+  }).join("");
+  const al = (l) => { const v = res.piernas[l].alineacion_mm; return v == null ? "--" : v === 0 ? "alineada" : `${Math.abs(v)} mm por ${v > 0 ? "fuera" : "dentro"} del tobillo`; };
+  const img = imagenes.frontal ? `<h2>Movimiento lateral de las rodillas</h2><div class="t"><img src="${imagenes.frontal}"></div>` : "";
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reporte Bike Fit · vista frontal</title><style>
+body{font-family:system-ui,Segoe UI,Roboto,sans-serif;max-width:980px;margin:0 auto;padding:28px;color:#1b2230;background:#fff}
+h1{margin:0 0 4px}h2{margin-top:28px;font-size:17px;border-bottom:2px solid #e3e8f0;padding-bottom:6px}
+.n{color:#6b7484;font-size:12px}.t{border:1px solid #e3e8f0;border-radius:10px;padding:14px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 8px;border-bottom:1px solid #eef1f6;text-align:left;vertical-align:top}
+th{font-size:11px;text-transform:uppercase;color:#6b7484}img{max-width:100%}
+.av{background:#fff6dd;border:1px solid #e0b23c;border-radius:8px;padding:8px 12px;margin:8px 0}
+@media print{body{padding:0}}</style></head><body>
+<h1>🚴 Reporte de Bike Fit · vista frontal</h1>
+<div class="n">${esc(fecha)} · ${res.vista === "frente" ? "filmado de frente" : "filmado desde atrás"} · ${res.num_ciclos_detectados} pedaladas analizadas${res.ciclista?.altura_cm ? ` · ciclista de ${res.ciclista.altura_cm} cm` : ""}${res.fuente ? " · " + esc(res.fuente) : ""}</div>
+${(res.advertencias || []).map((a) => `<div class="av">⚠ ${esc(a)}</div>`).join("")}
+<h2>Evaluación</h2><div class="t"><table><tr><th>Medida</th><th>Pierna</th><th>Medido</th><th>Referencia</th><th>Estado</th><th>Nota y fuente</th></tr>${filas}</table></div>
+<h2>Rodilla sobre el pie (fase de fuerza)</h2><div class="t"><p>Derecha: <b>${al("derecha")}</b> · Izquierda: <b>${al("izquierda")}</b></p>
+<p class="n">Informativo: ayuda a decidir la posición lateral de las calas, cuñas o separadores de pedal. No hay un rango publicado.</p></div>
+${img}
+<p class="n" style="margin-top:24px">Medido con video 2D (MediaPipe Pose). Escala ${res.escala_mm_por_px} mm/px tomada del largo de la pierna${res.escala_por_estatura ? " según la estatura" : " suponiendo 175 cm de estatura"}: las medidas en mm son aproximadas. Rangos de la base de datos de Retul publicados por Scoz et al. 2021; balanceo de pelvis según adultos sanos (BMC Musculoskelet Disord 2021). Son orientativos y no reemplazan la evaluación de un profesional. Generado con Bike Fit ${esc(res.version_programa ?? "")}.</p>
+</body></html>`;
+}

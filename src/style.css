@@ -73,3 +73,8 @@ dialog menu { display: flex; justify-content: flex-end; padding: 0; margin: 0; }
 .ciclista summary { cursor: pointer; font-weight: 600; }
 .sillin { border-left: 5px solid var(--acento); }
 .sillin .grande { font-size: 22px; font-weight: 800; }
+
+/* Vista frontal: valor por pierna dentro de una tarjeta */
+.valor-pierna { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.05rem; margin: 4px 0; }
+.valor-pierna span { color: #9aa6bd; font-size: .9rem; }
+.valor-pierna b { font-size: 1.25rem; }

@@ -6,7 +6,9 @@ import { CalculadorAngulos } from "./geometria.js";
 import { dibujarOverlay } from "./overlay.js";
 import { analizar, framesACSV, framesDesdeCSV, resumenParaExportar } from "./analisis.js";
 import { estimarMedidas } from "./medidas.js";
-import { generarReporteHTML } from "./reporte.js";
+import { generarReporteHTML, generarReporteFrontalHTML } from "./reporte.js";
+import { CalculadorFrontal, analizarFrontal, registrosACSVFrontal, registrosDesdeCSVFrontal, esCSVFrontal } from "./frontal.js";
+import { RastroFrontal, dibujarOverlayFrontal } from "./overlay_frontal.js";
 import { guardar, sello, esNativo } from "./exportar.js";
 
 Chart.register(...registerables);
@@ -16,14 +18,14 @@ const $ = (s) => document.querySelector(s);
 
 const PREF_KEY = "bikefit.prefs.v3.1";
 const prefs = Object.assign(
-  { disciplina: "ruta_recreativa", lado: "auto", modelo: matchMedia("(pointer:coarse)").matches ? "lite" : "full",
+  { disciplina: "ruta_recreativa", vista: "perfil", lado: "auto", modelo: matchMedia("(pointer:coarse)").matches ? "lite" : "full",
     fps: 30, vis: 0.5, suavizado: true, altura_cm: "", entrepierna_cm: "", sillin_actual_mm: "", biela_mm: "172.5", offset_cadera_mm: "" },
   JSON.parse(localStorage.getItem(PREF_KEY) || "{}"),
 );
 const guardarPrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} };
 
 const ENLACES = [
-  ["#sel-disciplina", "disciplina"], ["#sel-lado", "lado"], ["#sel-modelo", "modelo"], ["#sel-fps", "fps"],
+  ["#sel-disciplina", "disciplina"], ["#sel-vista", "vista"], ["#sel-lado", "lado"], ["#sel-modelo", "modelo"], ["#sel-fps", "fps"],
   ["#in-vis", "vis"], ["#in-altura", "altura_cm"], ["#in-entrepierna", "entrepierna_cm"],
   ["#in-sillin", "sillin_actual_mm"], ["#sel-biela", "biela_mm"],
 ];
@@ -39,6 +41,7 @@ function iniciarAjustes() {
       if (k === "sillin_actual_mm" || k === "biela_mm") prefs.offset_cadera_mm = prefs.offset_cadera_mm; // se mantiene
       guardarPrefs();
       if (k === "modelo") detector = null;
+      if (k === "vista") actualizarVista();
       if (ultimo && (k === "disciplina" || k.endsWith("_cm") || k.endsWith("_mm"))) reanalizar();
     });
   }
@@ -46,6 +49,12 @@ function iniciarAjustes() {
   chk.checked = prefs.suavizado;
   chk.addEventListener("change", () => { prefs.suavizado = chk.checked; guardarPrefs(); });
   $("#btn-ajustes").addEventListener("click", () => $("#dlg-ajustes").showModal());
+}
+
+const esFrontal = () => prefs.vista === "frontal";
+function actualizarVista() {
+  $("#opc-perfil").hidden = esFrontal();
+  $("#ayuda-frontal").hidden = !esFrontal();
 }
 
 const ciclista = () => ({
@@ -78,15 +87,31 @@ function cambiarModo(modo) {
 
 // ------------------------------------------------------------ captura común
 
-/** Procesa un cuadro: detecta, calcula ángulos, dibuja y devuelve el registro. */
-function procesarCuadro(fuente, w, h, t, calc, idx) {
+/** Calculador según la vista elegida. */
+function nuevoSeguimiento() {
+  const opc = { visMin: Number(prefs.vis), suavizado: prefs.suavizado };
+  return esFrontal()
+    ? { tipo: "frontal", calc: new CalculadorFrontal(opc), rastro: new RastroFrontal(prefs.altura_cm) }
+    : { tipo: "perfil", calc: new CalculadorAngulos(prefs.lado, opc) };
+}
+
+/** Procesa un cuadro: detecta, calcula, dibuja y devuelve el registro. */
+function procesarCuadro(fuente, w, h, t, seg, idx) {
   const lms = detector.detectar(fuente, t * 1000);
+  if (seg.tipo === "frontal") {
+    const r = seg.calc.calcular(lms, w, h, t);
+    seg.rastro.agregar(r, t);
+    ctx.drawImage(fuente, 0, 0, w, h);
+    dibujarOverlayFrontal(ctx, r, seg.rastro, { titulo: DISCIPLINAS[prefs.disciplina], t, vista: seg.calc.vista });
+    return { f: null, r, reg: r ? { t, p: r.puntos, ok: r.ok, pelvis: r.pelvis, hombros: r.hombros, vis: r.vis, todos: r.todos } : { t, p: null, ok: false } };
+  }
+  const calc = seg.calc;
   const r = calc.calcular(lms, w, h, t);
   ctx.drawImage(fuente, 0, 0, w, h);
   dibujarOverlay(ctx, r, RANGOS[prefs.disciplina], { lado: prefs.lado, titulo: DISCIPLINAS[prefs.disciplina], t });
   const f = { frame: idx, t, vis: r?.vis ?? null };
   for (const k of CLAVES) f[k] = r?.angulos[k] ?? null;
-  return { f, r };
+  return { f, r, reg: r ? { t, p: r.puntos, todos: r.todos, angulos: r.angulos } : { t, p: null } };
 }
 
 // ------------------------------------------------------------ modo video
@@ -133,15 +158,15 @@ $("#btn-analizar").addEventListener("click", async () => {
     const w = video.videoWidth, h = video.videoHeight, dur = video.duration;
     lienzo.width = w; lienzo.height = h;
     const paso = 1 / Number(prefs.fps);
-    const calc = new CalculadorAngulos(prefs.lado, { visMin: Number(prefs.vis), suavizado: prefs.suavizado });
+    const seg = nuevoSeguimiento();
     const frames = [], registros = [];
     const t0 = performance.now();
     let i = 0;
     for (let t = 0; t < dur - 0.01 && !cancelar; t += paso, i++) {
       await esperarSeek(t);
-      const { f, r } = procesarCuadro(video, w, h, t, calc, i);
-      frames.push(f);
-      registros.push(r ? { t, p: r.puntos, todos: r.todos, angulos: r.angulos } : { t, p: null });
+      const { f, reg } = procesarCuadro(video, w, h, t, seg, i);
+      if (f) frames.push(f);
+      registros.push(reg);
       if (i % 3 === 0) {
         progreso(t / dur);
         const vel = (i + 1) / ((performance.now() - t0) / 1000);
@@ -150,7 +175,7 @@ $("#btn-analizar").addEventListener("click", async () => {
       }
     }
     progreso(null);
-    terminarCaptura({ frames, registros, fuente: archivoVideo.name, conVideo: true });
+    terminarCaptura({ frames, registros, fuente: archivoVideo.name, conVideo: true, tipo: seg.tipo, vista: seg.calc.vista });
   } catch (e) {
     console.error(e);
     estado(`Error: ${e.message}`);
@@ -199,20 +224,20 @@ $("#btn-cam").addEventListener("click", async () => {
     grabador.start(1000);
   }
 
-  const calc = new CalculadorAngulos(prefs.lado, { visMin: Number(prefs.vis), suavizado: prefs.suavizado });
+  const seg = nuevoSeguimiento();
   const frames = [], registros = [];
   const t0 = performance.now();
   let i = 0;
   enVivo = true;
-  estado("En vivo: pedalea de perfil a la cámara. Pulsa “Detener y analizar” al terminar (15-30 s es ideal).");
+  estado(`En vivo: pedalea ${seg.tipo === "frontal" ? "de frente (o de espaldas) a" : "de perfil a"} la cámara. Pulsa “Detener y analizar” al terminar (15-30 s es ideal).`);
   const bucle = () => {
     if (!enVivo) return;
     if (camVideo.readyState >= 2) {
       const t = (performance.now() - t0) / 1000;
       if (lienzo.width !== camVideo.videoWidth) { lienzo.width = camVideo.videoWidth; lienzo.height = camVideo.videoHeight; }
-      const { f, r } = procesarCuadro(camVideo, lienzo.width, lienzo.height, t, calc, i++);
-      frames.push(f);
-      registros.push(r ? { t, p: r.puntos, angulos: r.angulos } : { t, p: null });
+      const { f, reg } = procesarCuadro(camVideo, lienzo.width, lienzo.height, t, seg, i++);
+      if (f) frames.push(f);
+      registros.push(reg);
     }
     camVideo.requestVideoFrameCallback ? camVideo.requestVideoFrameCallback(bucle) : requestAnimationFrame(bucle);
   };
@@ -227,7 +252,7 @@ $("#btn-cam").addEventListener("click", async () => {
     }
     stream?.getTracks().forEach((t) => t.stop());
     $("#btn-cam").hidden = false; $("#btn-cam-stop").hidden = true; $("#btn-cam-girar").hidden = true;
-    terminarCaptura({ frames, registros, fuente: "cámara en vivo", conVideo: false });
+    terminarCaptura({ frames, registros, fuente: "cámara en vivo", conVideo: false, tipo: seg.tipo, vista: seg.calc.vista });
   };
 });
 $("#btn-cam-girar").addEventListener("click", async () => { camaraTrasera = !camaraTrasera; try { await abrirCamara(); } catch (e) { estado(e.message); } });
@@ -238,9 +263,14 @@ $("#in-csv").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   try {
-    const frames = framesDesdeCSV(await file.text());
+    const texto = await file.text();
     $("#escenario").hidden = true;
-    terminarCaptura({ frames, registros: null, fuente: file.name, conVideo: false });
+    if (esCSVFrontal(texto)) {
+      const { registros, vista } = registrosDesdeCSVFrontal(texto);
+      terminarCaptura({ frames: null, registros, fuente: file.name, conVideo: false, tipo: "frontal", vista });
+    } else {
+      terminarCaptura({ frames: framesDesdeCSV(texto), registros: null, fuente: file.name, conVideo: false, tipo: "perfil" });
+    }
   } catch (err) {
     estado(`No se pudo leer el CSV: ${err.message}`);
   }
@@ -255,16 +285,47 @@ function calcularMedidas(registros, res) {
   return estimarMedidas(usar.length >= 30 ? usar : registros.filter((r) => r.p), ciclista());
 }
 
-function terminarCaptura({ frames, registros, fuente, conVideo }) {
-  ultimo = { frames, registros, fuente, conVideo };
+/** En modo perfil: ¿la toma es en realidad de frente? De frente las dos
+ *  caderas se ven separadas (≥ ~0,3 del largo de la pierna). */
+function avisoTomaFrontal(registros) {
+  const r = (registros || []).filter((q) => q?.todos);
+  if (r.length < 20) return null;
+  const med = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+  const sep = med(r.map((q) => Math.abs(q.todos[23].x - q.todos[24].x)));
+  const pierna = med(r.map((q) => Math.max(Math.hypot(q.todos[25].x - q.todos[27].x, q.todos[25].y - q.todos[27].y),
+    Math.hypot(q.todos[26].x - q.todos[28].x, q.todos[26].y - q.todos[28].y))));
+  return sep / pierna > 0.3
+    ? "Parece una toma DE FRENTE o desde atrás: se ven las dos caderas separadas. Para esta toma elige “De frente o desde atrás” en “Vista de la cámara”; los ángulos de perfil no son válidos."
+    : null;
+}
+
+function terminarCaptura({ frames, registros, fuente, conVideo, tipo = "perfil", vista = null }) {
+  ultimo = { frames, registros, fuente, conVideo, tipo, vista };
   reanalizar();
   if (conVideo) prepararRevision();
 }
 
 function reanalizar() {
   if (!ultimo) return;
+  if (ultimo.tipo === "frontal") {
+    try {
+      const res = analizarFrontal(ultimo.registros, { vista: ultimo.vista, ciclista: ciclista(), fuente: ultimo.fuente });
+      res.disciplina_nombre = DISCIPLINAS[prefs.disciplina];
+      res.version_programa = VERSION;
+      ultimo.res = res; ultimo.medidas = null;
+      mostrarResultadosFrontal(res);
+      estado(`Listo: ${res.num_ciclos_detectados} pedaladas analizadas (vista ${res.vista === "frente" ? "de frente" : "desde atrás"}).`);
+    } catch (e) {
+      console.error(e);
+      $("#resultados").hidden = true;
+      estado(`No se pudo analizar: ${e.message}`);
+    }
+    return;
+  }
   try {
     const res = analizar(ultimo.frames, { disciplina: prefs.disciplina, fuente: ultimo.fuente, ciclista: ciclista() });
+    const aviso = avisoTomaFrontal(ultimo.registros);
+    if (aviso) res.advertencias.unshift(aviso);
     ultimo.res = res;
     ultimo.medidas = calcularMedidas(ultimo.registros, res);
     mostrarResultados(res, ultimo.medidas);
@@ -309,6 +370,7 @@ function tarjetaSillin(res, med) {
 
 function mostrarResultados(res, med) {
   $("#resultados").hidden = false;
+  $("#bloque-perfil").hidden = false; $("#bloque-frontal").hidden = true;
   $("#res-disciplina").textContent = res.disciplina_nombre;
   $("#avisos").innerHTML = res.advertencias.map((a) => `<div class="aviso">⚠ ${a}</div>`).join("");
 
@@ -364,6 +426,70 @@ function mostrarResultados(res, med) {
   $("#btn-exp-video").hidden = !videoGrabado;
 }
 
+const ICONO = { verde: "✓", ambar: "⚠", rojo: "✗", na: "–" };
+
+function mostrarResultadosFrontal(res) {
+  $("#resultados").hidden = false;
+  $("#bloque-perfil").hidden = true; $("#bloque-frontal").hidden = false;
+  $("#res-disciplina").textContent = `Vista frontal · ${res.vista === "frente" ? "de frente" : "desde atrás"}`;
+  $("#avisos").innerHTML = res.advertencias.map((a) => `<div class="aviso">⚠ ${a}</div>`).join("");
+  const peor = (e) => ["rojo", "ambar", "verde", "na"].find((x) => Object.values(e.valores).some((v) => v.estado === x));
+  const tarjetas = Object.values(res.evaluacion).map((e) => {
+    const unidad = e.unidad;
+    if (e.porPierna) {
+      const est = peor(e);
+      const filas = ["derecha", "izquierda"].map((l) => {
+        const v = e.valores[l];
+        return `<div class="valor-pierna"><span>${l === "derecha" ? "Derecha" : "Izquierda"}</span> <b class="${v.estado}-t">${v.valor ?? "--"}${v.valor != null ? (unidad === "°" ? "°" : " mm") : ""} ${ICONO[v.estado]}</b></div>`;
+      }).join("");
+      const notas = [...new Set(Object.values(e.valores).map((v) => v.nota).filter(Boolean))];
+      return `<div class="tarjeta ${est}">
+        <div class="t-cab"><span class="nombre">${e.nombre}</span><span class="chip ${e.solidez}">${SOL[e.solidez]}</span></div>
+        ${filas}
+        <div class="meta">Referencia ${e.referencia} · ${e.momento}</div>
+        ${notas.map((n) => `<div class="nota">${n}</div>`).join("")}
+        <div class="meta">Fuente: ${e.fuente}</div></div>`;
+    }
+    return `<div class="tarjeta ${e.estado}">
+      <div class="t-cab"><span class="nombre">${e.nombre}</span><span class="chip ${e.solidez}">${SOL[e.solidez]}</span></div>
+      <div class="valor">${e.valor ?? "--"}${e.valor != null ? (unidad === "°" ? "°" : " mm") : ""}</div>
+      <div class="estado-txt ${e.estado}-t">${ETQ[e.estado] ?? "Sin datos"}</div>
+      <div class="meta">Referencia ${e.referencia} · ${e.momento}</div>
+      ${e.nota ? `<div class="nota">${e.nota}</div>` : ""}
+      <div class="meta">Fuente: ${e.fuente}</div></div>`;
+  });
+  const al = (l) => { const v = res.piernas[l].alineacion_mm; return v == null ? "--" : v === 0 ? "alineada" : `${Math.abs(v)} mm por ${v > 0 ? "fuera" : "dentro"}`; };
+  tarjetas.push(`<div class="tarjeta">
+    <div class="t-cab"><span class="nombre">Rodilla sobre el pie (al bajar)</span><span class="chip orientativo">informativo</span></div>
+    <div class="valor-pierna"><span>Derecha</span> <b>${al("derecha")}</b></div>
+    <div class="valor-pierna"><span>Izquierda</span> <b>${al("izquierda")}</b></div>
+    <div class="meta">Dónde queda la rodilla respecto del tobillo en la fase de fuerza. Ayuda a decidir la posición lateral de la cala, cuñas o separadores. No hay un rango publicado.</div></div>`);
+  $("#tarjetas").innerHTML = tarjetas.join("");
+
+  const fila = (n, f) => `<tr><td>${n}</td><td>${f("derecha")}</td><td>${f("izquierda")}</td></tr>`;
+  const pi = res.piernas;
+  $("#tabla-frontal").innerHTML = `<tr><th></th><th>Derecha</th><th>Izquierda</th></tr>` +
+    fila("Recorrido lateral de la rodilla", (l) => `${pi[l].rodilla_lateral?.toFixed?.(1) ?? "--"} mm`) +
+    fila("Inclinación del recorrido", (l) => `${pi[l].rodilla_inclinacion?.toFixed?.(1) ?? "--"}°`) +
+    fila("Recorrido lateral de la cadera", (l) => `${pi[l].cadera_lateral?.toFixed?.(1) ?? "--"} mm`) +
+    fila("Rodilla sobre el pie", al) +
+    `<tr><td>Pedaladas analizadas</td><td colspan="2">${res.num_ciclos_detectados} · escala ${res.escala_mm_por_px} mm/px (${res.escala_por_estatura ? "por estatura" : "estatura supuesta 175 cm"})</td></tr>`;
+
+  graficos.forEach((g) => g.destroy());
+  const s = res._serie;
+  const lado = (x) => (x === "a") === (res.vista === "frente") ? "derecha" : "izquierda";
+  const rel = (arr) => { const m = arr.filter(Number.isFinite).sort((a, b) => a - b)[arr.filter(Number.isFinite).length >> 1]; return arr.map((x) => (Number.isFinite(x) ? Math.round((x - m) * s.escala * 10) / 10 : null)); };
+  const base = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+    scales: { x: { ticks: { color: "#9aa6bd", maxTicksLimit: 10 }, grid: { color: "#222b3e" } },
+      y: { title: { display: true, text: "mm (+ = hacia la derecha de la imagen)", color: "#9aa6bd" }, ticks: { color: "#9aa6bd" }, grid: { color: "#222b3e" } } },
+    plugins: { legend: { labels: { color: "#cfd6e4", boxWidth: 12 } } } };
+  graficos = [new Chart($("#graf-frontal"), { type: "line", options: base, data: { labels: s.t.map((t) => t.toFixed(1)), datasets: [
+    { label: `Rodilla ${lado("a")}`, data: rel(s.kxA), borderColor: "#4f8cff", pointRadius: 0, borderWidth: 1.4 },
+    { label: `Rodilla ${lado("b")}`, data: rel(s.kxB), borderColor: "#ff7b54", pointRadius: 0, borderWidth: 1.4 },
+  ] } })];
+  $("#btn-exp-video").hidden = !videoGrabado;
+}
+
 // ------------------------------------------------------------ revisión del video
 
 function prepararRevision() {
@@ -377,6 +503,19 @@ function prepararRevision() {
     i = Math.max(0, Math.min(regs.length - 1, i));
     const r = regs[i];
     ctx.drawImage(video, 0, 0, lienzo.width, lienzo.height);
+    if (ultimo.tipo === "frontal") {
+      const rastro = new RastroFrontal(prefs.altura_cm);
+      for (let j = Math.max(0, i - Math.round(1.2 * Number(prefs.fps))); j <= i; j++) {
+        const q = regs[j];
+        if (q?.p) rastro.agregar({ ok: q.ok, puntos: q.p }, q.t);
+      }
+      if (ultimo.res?._serie?.escala) rastro.piernaPx = rastro.piernaMm / ultimo.res._serie.escala;
+      dibujarOverlayFrontal(ctx, r?.p ? { puntos: r.p, ok: r.ok, pelvis: r.pelvis, hombros: r.hombros } : null, rastro,
+        { titulo: DISCIPLINAS[prefs.disciplina], t, vista: ultimo.vista });
+      $("#t-actual").textContent = `${t.toFixed(1)} s`;
+      rango.value = t;
+      return;
+    }
     dibujarOverlay(ctx, r?.p ? { angulos: r.angulos, puntos: r.p, todos: r.todos } : null, RANGOS[prefs.disciplina],
       { lado: prefs.lado, titulo: DISCIPLINAS[prefs.disciplina], t });
     const bb = ultimo.medidas?.sillin?.bb_px;
@@ -409,11 +548,14 @@ document.querySelectorAll("[data-exp]").forEach((b) => b.addEventListener("click
   const base = `bikefit_${sello()}`;
   try {
     const tipo = b.dataset.exp;
-    if (tipo === "csv") await guardar(`${base}.csv`, framesACSV(ultimo.frames), "text/csv");
+    if (tipo === "csv") await guardar(`${base}.csv`, ultimo.tipo === "frontal" ? registrosACSVFrontal(ultimo.registros, ultimo.vista) : framesACSV(ultimo.frames), "text/csv");
     if (tipo === "json") await guardar(`${base}.json`, JSON.stringify({ ...resumenParaExportar(ultimo.res), medidas: ultimo.medidas }, null, 2), "application/json");
     if (tipo === "html") {
       const imgs = { rodilla: graficos[0]?.toBase64Image(), todos: graficos[1]?.toBase64Image() };
-      await guardar(`${base}_reporte.html`, generarReporteHTML(ultimo.res, ultimo.medidas, imgs), "text/html");
+      const html = ultimo.tipo === "frontal"
+        ? generarReporteFrontalHTML(ultimo.res, { frontal: graficos[0]?.toBase64Image() })
+        : generarReporteHTML(ultimo.res, ultimo.medidas, imgs);
+      await guardar(`${base}_reporte.html`, html, "text/html");
     }
     if (tipo === "video" && videoGrabado) await guardar(`${base}.${videoGrabado.type.includes("mp4") ? "mp4" : "webm"}`, videoGrabado);
   } catch (e) {
@@ -425,6 +567,7 @@ document.querySelectorAll("[data-exp]").forEach((b) => b.addEventListener("click
 
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => cambiarModo(b.dataset.modo)));
 iniciarAjustes();
+actualizarVista();
 if (!navigator.mediaDevices?.getUserMedia) $('[data-modo="camara"]').disabled = true;
 if ("serviceWorker" in navigator && !esNativo() && location.protocol === "https:") {
   navigator.serviceWorker.register("./sw.js").catch(() => {});

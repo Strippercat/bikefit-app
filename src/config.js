@@ -1,7 +1,7 @@
 // Configuración compartida: disciplinas, rangos y lógica de semáforo.
 // Fundamento de los rangos: ver LEEME.md, sección "Fundamento científico".
 
-export const VERSION = "3.1.0";
+export const VERSION = "3.2.0";
 
 export const DISCIPLINAS = {
   ruta_recreativa: "Ruta recreativa",
